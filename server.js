@@ -561,6 +561,22 @@ app.get("/api/profile/:id", async (req, res) => {
     res.json(await require("./lib/profile")(uid || req.params.id));
 });
 
+const importer = require("./lib/importer");
+app.post("/api/import", (req, res) => {
+    const uid = auth.userFrom(req);
+    if (!uid) return res.status(401).json({ error: "Please log in first." });
+    try {
+        importer.start(req.body?.username, uid, ["bullet", "blitz", "rapid"].includes(req.body?.type) ? req.body.type : "");
+        res.json({});
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.get("/api/import", (req, res) => res.json(importer.status(auth.userFrom(req))));
+
+app.get("/api/game-end/:id", async (req, res) => {
+    const g = await require("./lib/store").loadGame(req.params.id);
+    if (!g) return res.status(404).json({});
+    res.json({ white: g.white, black: g.black, result: g.result, reason: g.reason });
+});
 app.get("/analysis", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
 app.get("/api/lab", require("./lib/lab"));
 

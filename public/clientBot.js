@@ -50,7 +50,16 @@ const board = Chessboard("board", {
 
     onDrop: (source, target) => {
         const move = game.move({ from: source, to: target, promotion: "q" });
-        if (!move) return "snapback";
+        const note = document.getElementById("game-status");
+        if (!move) {
+            if (note && source !== target && target !== "offboard") {
+                note.textContent = `${source}-${target} is not legal. ` + (game.in_check()
+                    ? "Your king is in check: you must get out of check."
+                    : "That piece can't go there, or moving it would leave your king in check.");
+            }
+            return "snapback";
+        }
+        if (note) note.textContent = "Game in progress...";
 
         // If we're offline the server never sees this move, so take it back locally too.
         if (!socket.send("botMove", { from: move.from, to: move.to, promotion: move.promotion })) {

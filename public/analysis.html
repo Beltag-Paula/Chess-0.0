@@ -1,47 +1,86 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Analysis board</title>
-<style>body{font:15px system-ui;background:#262421;color:#eee;max-width:520px;margin:auto;padding:12px}a{color:#81b64c}#w{display:flex;gap:6px}#bar{width:16px;background:#111;display:flex;align-items:flex-end}#fill{width:100%;background:#eee;height:50%}svg{flex:1;min-width:0}button{padding:8px 20px}</style>
-<a href="/profile">← Profile</a><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
-<p><button id="prev">◀</button> <button id="next">▶</button></p><p id="msg"></p><div id="lines"></div>
+<script src="/public/theme.js"></script><style>body{font:15px system-ui;background:#212121;color:#eee;max-width:520px;margin:auto;padding:12px}a{color:inherit}#w{display:flex;gap:6px}#bar{width:16px;background:#111;display:flex;align-items:flex-end}#fill{width:100%;background:#eee;height:50%}svg{flex:1;min-width:0;touch-action:none}button{padding:8px 20px}</style>
+<a href="/profile">← Profile</a><h3 id="end"></h3><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
+<p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="lines"></div>
 <script>
 const q = new URLSearchParams(location.search), training = q.has("puzzle");
-let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", from, best, review, list = [], n = 0, seq = 0;
+let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", from, best, review, list = [], n = 0, seq = 0, top3 = [], tried = false;
 const xy = (s) => [s.charCodeAt(0) - 97, 8 - s[1]];
 function draw() {
   let h = "", y = 0;
-  for (let i = 0; i < 64; i++) { const x = i % 8, r = i >> 3, sq = "abcdefgh"[x] + (8 - r); h += `<rect data-s="${sq}" x="${x}" y="${r}" width="1" height="1" fill="${sq === from ? "#f6f669" : (x + r) % 2 ? "#769656" : "#eeeed2"}"/>`; }
+  for (let i = 0; i < 64; i++) { const x = i % 8, r = i >> 3, sq = "abcdefgh"[x] + (8 - r); h += `<rect data-s="${sq}" x="${x}" y="${r}" width="1" height="1" style="fill:${sq === from ? "#f6f669" : (x + r) % 2 ? "var(--black-square)" : "var(--white-square)"}"/>`; }
   for (const row of fen.split(" ")[0].split("/")) { let x = 0; for (const c of row) { if (+c) { x += +c; continue; }
     const name = (c === c.toUpperCase() ? "white" : "black") + { p: "Pawn", n: "Knight", b: "Bishop", r: "Rook", q: "Queen", k: "King" }[c.toLowerCase()];
-    h += `<image href="/public/imgPieces/${name}.svg" x="${x++}" y="${y}" width="1" height="1" pointer-events="none"/>`; } y++; }
-  if (best && !training) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); h += `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
+    h += `<image data-p="${"abcdefgh"[x]}${8 - y}" href="/public/imgPieces/${name}.svg" x="${x++}" y="${y}" width="1" height="1" pointer-events="none"/>`; } y++; }
+  if (best && (!training || tried)) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); h += `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
   b.innerHTML = h;
 }
+const piece = (s) => b.querySelector(`[data-p="${s}"]`);
+function slide(move) {
+  const s = move.slice(0, 2), t = move.slice(2, 4), p = piece(s); if (!p) return;
+  const [x, y] = xy(s), [u, v] = xy(t);
+  piece(t)?.remove();
+  p.style.transition = "transform .16s ease-out"; p.style.transform = `translate(${u - x}px,${v - y}px)`;
+}
+let ctl;
 async function engine(move) {
-  const me = ++seq, r = await fetch("/api/lab?" + new URLSearchParams({ fen, ...(move && { move }) }));
-  if (!r.ok || me !== seq) return;
-  const d = await r.json(); fen = d.fen; best = d.lines[0]?.uci; draw();
+  ctl?.abort(); ctl = new AbortController();
+  if (move) slide(move);
+  const me = ++seq, r = await fetch("/api/lab?" + new URLSearchParams({ fen, ...(move && { move }) }), { signal: ctl.signal }).catch(() => null);
+  if (!r) return;
+  if (me !== seq) return;
+  if (!r.ok) { draw(); return (msg.textContent = "Illegal move."); }
+  const d = await r.json(); fen = d.fen; from = null; best = d.lines[0]?.uci; draw();
   fill.style.height = (d.lines[0]?.win ?? 50) + "%";
+  if (training && !tried) { top3 = d.lines; best = null; return (lines.innerHTML = ""); }
   lines.innerHTML = d.lines.map((l) => `<p><b>${l.eval}</b> ${l.san}</p>`).join("");
 }
 function show() {
-  from = best = null; lines.innerHTML = "";
+  from = best = null; tried = false; top3 = []; lines.innerHTML = "";
   if (training) {
     const z = list[n]; if (!z) return (msg.textContent = "No puzzles yet: analyse some games first.");
-    fen = z.fen; msg.textContent = `Puzzle ${n + 1}/${list.length}: ${fen.split(" ")[1] === "w" ? "White" : "Black"} to move. Find the best move.`; draw();
+    fen = z.fen; msg.textContent = `Puzzle ${n + 1}/${list.length}: ${fen.split(" ")[1] === "w" ? "White" : "Black"} to move. Find the best move.`; draw(); engine();
   } else {
     if (review) { fen = review.positions[n].fen; const m = review.moves[n - 1]; msg.textContent = m ? `${m.san}: ${m.class}. ${m.explain || ""}` : "Start position"; }
     draw(); engine();
   }
 }
-b.onclick = (e) => {
-  const s = e.target.dataset.s; if (!s) return;
-  if (!from) { from = s; return draw(); }
-  const move = from + s; from = null;
+async function play(move) {
   if (!training) return engine(move);
-  const z = list[n]; if (!z) return;
-  const ok = z.best.startsWith(move);
+  const z = list[n]; if (!z || tried || !top3.length) return;
+  const hit = top3.find((l) => l.uci.startsWith(move)), side = z.fen.split(" ")[1] === "w";
+  const win = (l) => (side ? l.win : 100 - l.win);
+  const ok = z.best.startsWith(move) || (!!hit && win(top3[0]) - win(hit) <= 5);
+  const answer = top3[0];
+  tried = true;
+  await engine(move);
+  if (fen === z.fen) return (tried = false);
   try { const d = JSON.parse(localStorage.getItem("puzzles")) || {}; d[z.key] ??= ok; localStorage.setItem("puzzles", JSON.stringify(d)); } catch {}
-  msg.textContent = ok ? "Correct! Press ▶ for the next one." : "Not the best move. Try again."; draw();
+  msg.textContent = (ok ? "Correct! " : "Not the best. ") + `Best: ${z.why} Line: ${answer.san}. In the game: ${z.was}`;
+}
+let down, origin;
+const square = (e) => document.elementFromPoint(e.clientX, e.clientY)?.dataset.s;
+b.onpointerdown = (e) => { e.preventDefault(); b.releasePointerCapture?.(e.pointerId); down = square(e); origin = [e.clientX, e.clientY]; };
+let frame;
+onpointermove = (e) => {
+  if (!down || frame) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0; const p = down && piece(down); if (!p) return;
+    const k = 8 / b.getBoundingClientRect().width;
+    p.style.transform = `translate(${(e.clientX - origin[0]) * k}px,${(e.clientY - origin[1]) * k}px)`; b.append(p);
+  });
 };
+onpointercancel = () => { down = null; draw(); };
+onpointerup = (e) => {
+  const s = square(e), start = down; down = null;
+  cancelAnimationFrame(frame); frame = 0;
+  if (!s || !start) return draw();
+  if (s !== start) { from = null; return play(start + s); }
+  if (from && from !== s) { const move = from + s; from = null; draw(); return play(move); }
+  from = from ? null : s; draw();
+};
+retry.onclick = () => show();
+hint.onclick = () => { const z = list[n]; if (!training || !z) return; best = z.best; tried = true; draw(); msg.textContent = `Best: ${z.why} ${z.was}`; };
 const step = (d) => { const max = training ? list.length - 1 : review ? review.moves.length : 0; n = Math.max(0, Math.min(max, n + d)); show(); };
 prev.onclick = () => step(-1); next.onclick = () => step(1);
 onkeydown = (e) => e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1);
@@ -49,5 +88,11 @@ onkeydown = (e) => e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && 
   if (training) list = (await (await fetch("/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id")))).json()).puzzles;
   else if (q.get("game")) { const r = await fetch("/api/reviews/" + encodeURIComponent(q.get("game"))); if (r.ok) review = await r.json(); }
   show();
+  if (review) {
+    const g = await (await fetch("/api/game-end/" + encodeURIComponent(q.get("game")))).json();
+    const mine = localStorage.getItem("pixel-chess-player-id"), color = g.black?.playerId === mine ? "black" : "white";
+    const outcome = g.result === "1/2-1/2" ? "draw" : (g.result === "1-0") === (color === "white") ? "win" : "loss";
+    end.textContent = `${g.white.name} vs ${g.black.name} (${g.result}) · ${endText(g.reason, outcome)}`;
+  }
 })();
 </script>
