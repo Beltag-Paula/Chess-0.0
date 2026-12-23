@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kasparov-style coach</title>
+<script src="/public/theme.js"></script><style>body{max-width:720px;margin:auto;padding:16px;line-height:1.5}section{background:var(--bg-panel);border:1px solid var(--border-color);border-radius:14px;padding:16px;margin:12px 0}</style>
+<a href="/profile">← Profile</a><h1>Coach: Kasparov style</h1>
+<p><small>An app coach built from Garry Kasparov’s recorded games. The advice is written by this app; it is not Kasparov speaking, and he is not affiliated with it.</small></p>
+<p><a class="btn" href="/gameBot/white?coach=kasparov">Play White vs the bot</a> · <a href="/gameBot/black?coach=kasparov">Play Black</a></p>
+<section><h3>Who he is</h3><p>Born in Baku in 1963, Kasparov was world champion from 1985 to 2000 and reached a peak rating of 2851. He retired from professional chess in 2005. His play is known for deep opening preparation and the initiative.</p></section><div id="o">Loading…</div>
+<script>
+const drills = { Opening: "Pick one line for each colour below and learn the plan behind it, not only the moves.", Tactics: "Before every move, list your checks, captures and threats, then your opponent’s.", Endgame: "Activate your king and rooks first; replay your lost endings on the analysis board.", Conversion: "When winning, keep the initiative, and check the opponent’s only active idea before you move.", "Time Management": "Decide which two or three moments deserve a long think.", Resourcefulness: "When worse, make the position complicated and create a threat instead of waiting." };
+(async () => {
+  const k = await (await fetch("/api/coach")).json();
+  const p = await (await fetch("/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id")))).json();
+  const weak = (p.stats || []).filter((s) => s.score !== null).sort((a, b) => a.score - b.score).slice(0, 3);
+  const list = (c) => k[c].map((x) => `<li>${x.name}: ${x.games} games, scored ${x.score}%</li>`).join("");
+  o.innerHTML = `<section><h3>Your training plan</h3>${weak.length ? `<ol>${weak.map((s) => `<li><b>${s.name} (${s.score})</b>: ${drills[s.name]}</li>`).join("")}</ol>` : "Analyse or import some games first."}</section>
+  <section><h3>His openings (${k.games} games in the file)</h3><b>As White</b><ul>${list("white")}</ul><b>As Black</b><ul>${list("black")}</ul></section>`;
+})();
+</script>

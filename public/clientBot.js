@@ -15,6 +15,11 @@ if (!boardElement) return;
 
 const board = Chessboard("board", {
     draggable: true,
+        moveSpeed: 180,
+        snapSpeed: 60,
+        snapbackSpeed: 150,
+        appearSpeed: 120,
+        trashSpeed: 100,
     position: "start",
 
     pieceTheme: function (piece) {

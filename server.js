@@ -279,7 +279,23 @@ async function makeBotMove(ws, ctx) {
     const generation = ctx.generation;
 
     try {
-        const uci = await engine.bestMove(game.fen(), { movetime: 800 });
+        let uci = null;
+        const book = ws.coach && require("./lib/kasparov").bookMove(game.history());
+        if (book) {
+            const m = new (require("chess.js").Chess)(game.fen()).move(book);
+            uci = m.from + m.to + (m.promotion || "");
+        }
+        if (!uci && ws.coach) {
+            // Among Stockfish's near-equal best moves, take the one the trained style model prefers
+            const lines = await engine.analyse(game.fen(), { depth: 16, movetime: 800, multipv: 3 });
+            const value = (l) => (l.score.type === "mate" ? Math.sign(l.score.value) * 1e5 : l.score.value);
+            const options = new Map(lines.filter((l) => value(lines[0]) - value(l) <= 0).map((l) => {
+                const u = l.pv[0];
+                return [new (require("chess.js").Chess)(game.fen()).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san, u];
+            }));
+            if (options.size) uci = options.get(require("./lib/style").pick([...options.keys()], game, game.history().at(-1)));
+        }
+        uci ||= await engine.bestMove(game.fen(), { movetime: 800 });
 
         // The game may have been restarted / resigned while the engine was thinking.
         if (generation !== ctx.generation || ctx.over || !uci) return;
@@ -504,6 +520,7 @@ handlers.reviewGame = async (ws, ctx, data) => {
 // =====================
 wss.on("connection", (ws, req) => {
     ws.userId = auth.userFrom(req);
+    ws.coach = /(?:^|; )coach=kasparov/.test(req.headers.cookie || "") ? "kasparov" : null;
     ws.isAlive = true;
     ws.on("pong", () => (ws.isAlive = true));
 
@@ -576,6 +593,27 @@ app.get("/api/game-end/:id", async (req, res) => {
     const g = await require("./lib/store").loadGame(req.params.id);
     if (!g) return res.status(404).json({});
     res.json({ white: g.white, black: g.black, result: g.result, reason: g.reason });
+});
+app.use("/gameBot", (req, res, next) => {
+    res.cookie("coach", req.query.coach === "kasparov" ? "kasparov" : "", { sameSite: "lax" });
+    next();
+});
+app.get("/coach", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
+app.post("/api/coach/turn", async (req, res) => {
+    try {
+        res.json(await require("./lib/coach").turn(req.body || {}));
+    } catch (e) {
+        console.error("Coach:", e.message);
+        res.status(400).json({ error: "The coach could not play that move." });
+    }
+});
+app.get("/api/coach", (req, res) => res.json(require("./lib/kasparov").summary()));
+app.post("/api/chat", async (req, res) => {
+    const uid = auth.userFrom(req);
+    if (!uid) return res.status(401).json({ error: "Log in at /account to chat with the coach." });
+    try {
+        res.json({ reply: await require("./lib/chat")(uid, req.body || {}) });
+    } catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.get("/analysis", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
 app.get("/api/lab", require("./lib/lab"));

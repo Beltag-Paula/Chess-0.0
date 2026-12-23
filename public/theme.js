@@ -10,6 +10,7 @@
   *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   html body,html body div{transition-property:opacity,transform!important;box-shadow:none}
   html body a.btn[href$="/white"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
+  img[data-piece]{transition:none!important;will-change:top,left}
   #theme-toggle{display:none!important} #board-pick{position:fixed;right:12px;bottom:12px;z-index:50}`;
   const apply = (name) => { const [l, d] = boards[name] || boards.Green; for (const [k, v] of [["--white-square", l], ["--black-square", d]]) document.documentElement.style.setProperty(k, v, "important"); };
   let saved = "Green"; try { saved = localStorage.getItem("board-theme") || saved; } catch {}

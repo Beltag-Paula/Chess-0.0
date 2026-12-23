@@ -1,26 +1,56 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Analysis board</title>
-<script src="/public/theme.js"></script><style>body{font:15px system-ui;background:#212121;color:#eee;max-width:520px;margin:auto;padding:12px}a{color:inherit}#w{display:flex;gap:6px}#bar{width:16px;background:#111;display:flex;align-items:flex-end}#fill{width:100%;background:#eee;height:50%}svg{flex:1;min-width:0;touch-action:none}button{padding:8px 20px}</style>
-<a href="/profile">← Profile</a><h3 id="end"></h3><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
+<script src="/public/theme.js"></script><style>body{font:15px system-ui;background:#212121;color:#eee;max-width:1100px;margin:auto;padding:12px}a{color:inherit}#w{display:flex;gap:6px}#bar{width:16px;background:#111;display:flex;align-items:flex-end}#fill{transition:height .3s ease;width:100%;background:#eee;height:50%}svg{flex:1;min-width:0;touch-action:none}button{padding:8px 20px}main{display:grid;grid-template-columns:minmax(0,560px) minmax(280px,1fr);gap:20px;align-items:start}
+aside{position:sticky;top:12px;background:var(--bg-panel);border:1px solid var(--border-color);border-radius:14px;padding:14px;display:flex;flex-direction:column;height:80vh}
+@media(max-width:860px){main{grid-template-columns:1fr}aside{position:static;height:420px}}
+#who{display:flex;gap:12px;align-items:center}#face{width:72px;height:72px;border-radius:12px;image-rendering:pixelated}#face.talk{animation:talk .25s steps(2) 4}
+@keyframes talk{50%{transform:translateY(-4px)}}
+#log{flex:1;overflow:auto;white-space:pre-wrap}#log p{background:var(--bg-main);border-radius:12px;padding:10px 12px}</style>
+<a href="/profile">← Profile</a><h3 id="end"></h3><main><div><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
 <p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="lines"></div>
+</div><aside><div id="who"><img id="face" src="/public/coach-avatar.svg" alt="Coach avatar"><h3>Ask the coach</h3></div><div id="log"></div>
+<p style="display:flex;gap:6px"><input id="ask" maxlength="500" placeholder="Why was this a mistake?" style="flex:1"><button id="send">Send</button></p></aside></main>
 <script>
-const q = new URLSearchParams(location.search), training = q.has("puzzle");
+const q = new URLSearchParams(location.search), training = q.has("puzzle"), coaching = location.pathname === "/coach", me = q.get("color") === "black" ? "b" : "w";
+let history_ = [], undo = null, nextHint = null, busy = false;
 let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", from, best, review, list = [], n = 0, seq = 0, top3 = [], tried = false;
 const xy = (s) => [s.charCodeAt(0) - 97, 8 - s[1]];
+const NS = "http://www.w3.org/2000/svg";
+const [gs, gp, ga] = [0, 1, 2].map(() => b.appendChild(document.createElementNS(NS, "g")));
+ga.style.pointerEvents = gp.style.pointerEvents = "none";
+const at = (p, x, y, ms = 180) => { p.style.transformBox = "view-box"; const flipped = me === "b"; p.style.transition = ms ? `transform ${ms}ms cubic-bezier(.25,.8,.25,1)` : "none"; p.style.transform = `translate(${x}px,${y}px)` + (flipped ? " translate(.5px,.5px) rotate(180deg) translate(-.5px,-.5px)" : ""); };
+const piece = (s) => gp.querySelector(`[data-p="${s}"]`);
 function draw() {
-  let h = "", y = 0;
+  b.style.transform = me === "b" ? "rotate(180deg)" : "";
+  let h = "";
   for (let i = 0; i < 64; i++) { const x = i % 8, r = i >> 3, sq = "abcdefgh"[x] + (8 - r); h += `<rect data-s="${sq}" x="${x}" y="${r}" width="1" height="1" style="fill:${sq === from ? "#f6f669" : (x + r) % 2 ? "var(--black-square)" : "var(--white-square)"}"/>`; }
-  for (const row of fen.split(" ")[0].split("/")) { let x = 0; for (const c of row) { if (+c) { x += +c; continue; }
-    const name = (c === c.toUpperCase() ? "white" : "black") + { p: "Pawn", n: "Knight", b: "Bishop", r: "Rook", q: "Queen", k: "King" }[c.toLowerCase()];
-    h += `<image data-p="${"abcdefgh"[x]}${8 - y}" href="/public/imgPieces/${name}.svg" x="${x++}" y="${y}" width="1" height="1" pointer-events="none"/>`; } y++; }
-  if (best && (!training || tried)) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); h += `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
-  b.innerHTML = h;
+  gs.innerHTML = h;
+  const want = [];
+  fen.split(" ")[0].split("/").forEach((row, y) => { let x = 0; for (const c of row) { if (+c) { x += +c; continue; }
+    want.push({ s: "abcdefgh"[x] + (8 - y), x: x++, y, name: (c === c.toUpperCase() ? "white" : "black") + { p: "Pawn", n: "Knight", b: "Bishop", r: "Rook", q: "Queen", k: "King" }[c.toLowerCase()] }); } });
+  const free = new Set(gp.children);
+  // pieces already in place stay; the others slide from the nearest matching piece
+  for (const w of want) w.el = [...free].find((p) => p.dataset.p === w.s && p.dataset.n === w.name), free.delete(w.el);
+  for (const w of want) {
+    if (!w.el) {
+      const far = (p) => { const [x, y] = xy(p.dataset.p); return Math.hypot(x - w.x, y - w.y); };
+      w.el = [...free].filter((p) => p.dataset.n === w.name).sort((a, c) => far(a) - far(c))[0];
+      free.delete(w.el);
+    }
+    if (!w.el) {
+      w.el = gp.appendChild(document.createElementNS(NS, "image"));
+      for (const [k, v] of [["href", `/public/imgPieces/${w.name}.svg`], ["width", 1], ["height", 1]]) w.el.setAttribute(k, v);
+      w.el.dataset.n = w.name; at(w.el, w.x, w.y, 0);
+    }
+    w.el.dataset.p = w.s; at(w.el, w.x, w.y);
+  }
+  free.forEach((p) => p.remove());
+  ga.innerHTML = "";
+  if (best && (!training || tried)) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); ga.innerHTML = `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
 }
-const piece = (s) => b.querySelector(`[data-p="${s}"]`);
 function slide(move) {
   const s = move.slice(0, 2), t = move.slice(2, 4), p = piece(s); if (!p) return;
-  const [x, y] = xy(s), [u, v] = xy(t);
-  piece(t)?.remove();
-  p.style.transition = "transform .16s ease-out"; p.style.transform = `translate(${u - x}px,${v - y}px)`;
+  if (s !== t) piece(t)?.remove();
+  p.dataset.p = t; at(p, ...xy(t));
 }
 let ctl;
 async function engine(move) {
@@ -45,7 +75,21 @@ function show() {
     draw(); engine();
   }
 }
+async function coachTurn(move) {
+  if (busy) return draw();
+  busy = true; const start = { fen, history_: [...history_], nextHint };
+  best = null; if (move) slide(move); msg.textContent = "Thinking…";
+  const r = await fetch("/api/coach/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen, move, history: history_, level: level.value }) }).catch(() => null);
+  if (!r?.ok) { busy = false; draw(); return (msg.textContent = "That move is not legal, or the server failed."); }
+  const d = await r.json();
+  if (move) { undo = start; history_.push(d.mySan); if (d.comment) say(d.comment); fen = d.userFen; draw(); await new Promise((ok) => setTimeout(ok, 350)); }
+  if (d.reply) { slide(d.reply.uci); history_.push(d.reply.san); }
+  if (!move && d.comment) say(d.comment);
+  fen = d.fen; nextHint = d.hint; fill.style.height = d.winWhite + "%"; draw(); busy = false;
+  msg.textContent = d.over ? "Game over." : d.reply ? `Coach played ${d.reply.san}. Your move.` : "Your move.";
+}
 async function play(move) {
+  if (coaching) return fen.split(" ")[1] === me ? coachTurn(move) : draw();
   if (!training) return engine(move);
   const z = list[n]; if (!z || tried || !top3.length) return;
   const hit = top3.find((l) => l.uci.startsWith(move)), side = z.fen.split(" ")[1] === "w";
@@ -66,8 +110,8 @@ onpointermove = (e) => {
   if (!down || frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0; const p = down && piece(down); if (!p) return;
-    const k = 8 / b.getBoundingClientRect().width;
-    p.style.transform = `translate(${(e.clientX - origin[0]) * k}px,${(e.clientY - origin[1]) * k}px)`; b.append(p);
+    const k = (me === "b" ? -8 : 8) / b.getBoundingClientRect().width;
+    const [x, y] = xy(down); at(p, x + (e.clientX - origin[0]) * k, y + (e.clientY - origin[1]) * k, 0); if (gp.lastChild !== p) gp.append(p);
   });
 };
 onpointercancel = () => { down = null; draw(); };
@@ -79,12 +123,35 @@ onpointerup = (e) => {
   if (from && from !== s) { const move = from + s; from = null; draw(); return play(move); }
   from = from ? null : s; draw();
 };
-retry.onclick = () => show();
-hint.onclick = () => { const z = list[n]; if (!training || !z) return; best = z.best; tried = true; draw(); msg.textContent = `Best: ${z.why} ${z.was}`; };
-const step = (d) => { const max = training ? list.length - 1 : review ? review.moves.length : 0; n = Math.max(0, Math.min(max, n + d)); show(); };
+retry.onclick = () => { if (!coaching) return show(); if (busy || !undo) return; ({ fen, history_, nextHint } = undo); undo = null; best = null; draw(); msg.textContent = "Taken back. Find a better move."; };
+hint.onclick = () => { if (coaching) { best = nextHint; return draw(); } const z = list[n]; if (!training || !z) return; best = z.best; tried = true; draw(); msg.textContent = `Best: ${z.why} ${z.was}`; };
+const step = (d) => { if (coaching) return; const max = training ? list.length - 1 : review ? review.moves.length : 0; n = Math.max(0, Math.min(max, n + d)); show(); };
 prev.onclick = () => step(-1); next.onclick = () => step(1);
-onkeydown = (e) => e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1);
+onkeydown = (e) => e.target.tagName !== "INPUT" && e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1);
+const chatLog = [];
+const say = (text, me) => { const p = log.appendChild(document.createElement("p")); p.textContent = (me ? "You: " : "Coach: ") + text; log.scrollTop = log.scrollHeight; if (!me) { face.classList.remove("talk"); void face.offsetWidth; face.classList.add("talk"); } };
+async function send_() {
+  const question = ask.value.trim(); if (!question || send.disabled) return;
+  ask.value = ""; send.disabled = true; say(question, true);
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, fen, note: msg.textContent, lines: lines.innerText, puzzle: training && !tried, history: chatLog, moves: coaching ? history_ : review && fen === review.positions[n].fen ? review.moves.slice(0, n).map((m) => m.san) : null }) });
+    const d = await r.json(); say(d.reply || d.error);
+    if (d.reply) chatLog.push({ me: true, text: question }, { text: d.reply });
+  } catch { say("Could not reach the server."); }
+  send.disabled = false;
+}
+send.onclick = send_; ask.onkeydown = (e) => e.key === "Enter" && send_();
 (async () => {
+  if (coaching) {
+    document.title = "You vs Kasparov bot";
+    w.insertAdjacentHTML("beforebegin", `<h2>You vs Kasparov bot</h2><p>New game: <a href="/coach?color=white"><button>♔ Play White</button></a> <a href="/coach?color=black"><button>♚ Play Black</button></a> · you are ${me === "w" ? "White" : "Black"}</p><p><small>A computer opponent modelled on his games, not Garry Kasparov himself.</small></p>`);
+    prev.hidden = next.hidden = true; retry.textContent = "Take back"; hint.textContent = "Hint";
+    retry.insertAdjacentHTML("afterend", ` <select id="level"><option value="full">Kasparov bot (full)</option><option value="club">Club</option><option value="beginner">Beginner</option></select>`);
+    say("Play your move. I will tell you what was good, what was not, and why. Ask me anything below.");
+    draw();
+    if (me === "b") return coachTurn();
+    nextHint = "e2e4"; return (msg.textContent = "Your move.");
+  }
   if (training) list = (await (await fetch("/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id")))).json()).puzzles;
   else if (q.get("game")) { const r = await fetch("/api/reviews/" + encodeURIComponent(q.get("game"))); if (r.ok) review = await r.json(); }
   show();
