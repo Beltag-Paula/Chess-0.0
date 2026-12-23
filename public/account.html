@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Account</title>
+<style>body{font:16px system-ui;background:#262421;color:#eee;max-width:320px;margin:auto;padding:16px}a{color:#81b64c}input,button{width:100%;box-sizing:border-box;padding:10px;margin:5px 0}</style>
+<a href="/">← Home</a><h1>Account</h1><input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password (8+)">
+<button onclick="go('login')">Log in</button><button onclick="go('register')">Create account</button><button onclick="go('logout')">Log out</button><p id="m"></p>
+<script>
+async function go(a) {
+  const r = await fetch("/api/auth/" + a, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u.value, password: p.value }) });
+  const d = await r.json();
+  if (!r.ok) return (m.textContent = d.error);
+  if (a === "logout") return (m.textContent = "Logged out.");
+  localStorage.setItem("pixel-chess-player-id", d.id);
+  localStorage.setItem("pixel-chess-player-name", u.value);
+  location.href = "/profile";
+}
+</script>

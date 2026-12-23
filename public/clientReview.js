@@ -392,6 +392,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (HINT_CLASSES.has(m.class) && m.bestSan) {
             text.append(document.createTextNode(" Best was "), el("strong", "", m.bestSan), document.createTextNode("."));
         }
+        if (m.explain) text.append(el("div", "", m.explain));
+        const lab = el("a", "", "Open analysis board");
+        lab.href = "/analysis?game=" + location.pathname.split("/").pop();
+        text.append(el("div"), lab);
         sub.textContent = `${review.game[m.color].name} · Eval ${review.positions[current].evalText}`;
     }
 

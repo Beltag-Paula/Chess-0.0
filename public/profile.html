@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Profile report</title>
+<style>body{font:15px system-ui;background:#262421;color:#eee;max-width:560px;margin:auto;padding:16px}a{color:#81b64c}svg{width:100%}text{fill:#eee;font-size:11px}.row{display:flex;justify-content:space-between;background:#33302d;padding:10px;margin:6px 0;border-radius:6px}</style>
+<a href="/">← Home</a> · <a href="/analysis?puzzle">Train my mistakes</a><h1>Profile report</h1><div id="o">Loading…</div>
+<script src="/public/identity.js"></script><script>
+const radar = (items) => {
+  const pt = (i, r) => { const a = i * 2 * Math.PI / items.length; return [200 + r * Math.sin(a), 140 - r * Math.cos(a)]; };
+  const poly = (f, st) => `<polygon points="${items.map((x, i) => pt(i, f(x)))}" ${st}/>`;
+  return `<svg viewBox="0 0 400 280">${[25,50,75,100].map((r) => poly(() => r, 'fill="none" stroke="#555"')).join("")}${poly((x) => x.score || 0, 'fill="#d9a44166" stroke="#d9a441"')}${items.map((x, i) => { const [a,b] = pt(i, 125); return `<text x="${a}" y="${b}" text-anchor="middle">${x.name} ${x.score ?? "–"}</text>`; }).join("")}</svg>`;
+};
+const tips = { Opening: "Develop, castle early and review the first 10 moves of lost games.", Tactics: "Solve your mistake puzzles; check every capture and check.", Endgame: "Practise king and pawn and rook endings.", Conversion: "When ahead, trade pieces and stop counterplay first.", "Time Management": "Pause before moving in sharp positions.", Resourcefulness: "In bad positions, look for checks and threats before resigning." };
+fetch("/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id"))).then((r) => r.json()).then((p) => {
+  const rank = p.stats.filter((s) => s.score !== null).sort((a, b) => a.score - b.score);
+  let done = {}; try { done = JSON.parse(localStorage.getItem("puzzles")) || {}; } catch {}
+  const by = {};
+  p.puzzles.filter((z) => z.key in done).forEach((z) => z.themes.forEach((t) => (by[t] ||= []).push(done[z.key])));
+  const th = Object.entries(by).map(([name, a]) => ({ name, n: a.length, score: Math.round(100 * a.filter(Boolean).length / a.length) }));
+  o.innerHTML = `<h2>${p.elo ? `≈ ${p.elo} Elo (±${p.margin})` : "No rating yet"}</h2><p>${p.games} analysed games</p>
+  <h3>Skill profile (in game)</h3>${radar(p.stats)}
+  ${p.stats.map((s) => `<div class="row"><span>${s.name} <small>(${s.n})</small></span><b>${s.score === null ? "no data" : s.score + " · " + (s.score >= 70 ? "STRONG" : s.score >= 40 ? "DEVELOP" : "WEAK SPOT")}</b></div>`).join("")}
+  <h3>Improvement plan</h3><ol>${rank.slice(0, 3).map((s) => `<li><b>${s.name}</b>: ${tips[s.name]}</li>`).join("")}</ol>
+  <h3>Puzzle dashboard</h3><p>${th.length ? "Solved by theme (%)" : "Solve some of your mistake puzzles to fill this in."} · ${p.puzzles.length} available</p>
+  ${th.length > 2 ? radar(th) : ""}${th.map((t) => `<div class="row"><span>${t.name}</span><b>${t.score}% of ${t.n}</b></div>`).join("")}
+  ${p.pending.map((g, i) => `<p><a href="/review/${encodeURIComponent(g)}">Analyse game ${i + 1} to add it</a></p>`).join("")}`;
+});
+</script>

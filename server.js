@@ -18,6 +18,9 @@ const PORT = Number(process.env.PORT) || 3000;
 app.set("view engine", "pug");
 app.set("views", path.join(__dirname, "views"));
 app.use(express.json());
+const auth = require("./lib/auth");
+app.use("/api/auth", auth.router);
+app.get("/account", (req, res) => res.sendFile(path.join(__dirname, "public", "account.html")));
 app.use("/public", express.static(path.join(__dirname, "public")));
 
 // =====================
@@ -57,7 +60,9 @@ function parseMove(m) {
  */
 function tryMove(game, move) {
     try {
-        return game.move(move);
+        const made = game.move(move);
+        (game.times ||= [])[game.history().length - 1] = Date.now();
+        return made;
     } catch (_) {
         return null;
     }
@@ -106,6 +111,7 @@ function buildRecord({ mode, chess, white, black, winner, reason }) {
         black,
         result,
         reason,
+        times: chess.times || [],
         moves, // UCI, e.g. ["e2e4", "e7e5", ...]
         pgn
     };
@@ -326,7 +332,8 @@ handlers.chooseColor = async (ws, ctx, data) => {
     ctx.mode = "player";
     ctx.color = color;
     ctx.name = cleanName(data.name, `${cap(color)} player`);
-    ctx.playerId = cleanPlayerId(data.playerId);
+    ctx.playerId = ws.userId || cleanPlayerId(data.playerId);
+    if (!ws.userId && auth.isUser(ctx.playerId)) ctx.playerId = null;
     lobby.identities[color] = { name: ctx.name, playerId: ctx.playerId };
 
     send(ws, "playerBoardState", lobby.game.fen());
@@ -377,7 +384,8 @@ handlers.setBotColor = async (ws, ctx, data) => {
     ctx.mode = "bot";
     ctx.playerColor = color; // the HUMAN's colour (the bot plays the other one)
     ctx.name = cleanName(data.name, "You");
-    ctx.playerId = cleanPlayerId(data.playerId);
+    ctx.playerId = ws.userId || cleanPlayerId(data.playerId);
+    if (!ws.userId && auth.isUser(ctx.playerId)) ctx.playerId = null;
     ctx.over = false;
     ctx.thinking = false;
     ctx.eloDirty = false;
@@ -494,7 +502,8 @@ handlers.reviewGame = async (ws, ctx, data) => {
 // =====================
 // CONNECTION LIFECYCLE
 // =====================
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+    ws.userId = auth.userFrom(req);
     ws.isAlive = true;
     ws.on("pong", () => (ws.isAlive = true));
 
@@ -544,6 +553,16 @@ app.get("/gamePlayer/:color", (req, res) => {
     if (!isColor(req.params.color)) return res.status(404).send("Not found");
     res.render("gamePlayer", { color: req.params.color });
 });
+
+app.get("/profile", (req, res) => res.sendFile(require("path").join(__dirname, "public", "profile.html")));
+app.get("/api/profile/:id", async (req, res) => {
+    const uid = auth.userFrom(req);
+    if (!uid && auth.isUser(req.params.id)) return res.status(403).json({ error: "Please log in." });
+    res.json(await require("./lib/profile")(uid || req.params.id));
+});
+
+app.get("/analysis", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
+app.get("/api/lab", require("./lib/lab"));
 
 app.get("/review/:id", (req, res) => {
     if (!store.isValidId(req.params.id)) return res.status(404).send("Not found");
