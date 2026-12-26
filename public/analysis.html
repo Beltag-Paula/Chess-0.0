@@ -6,7 +6,7 @@ aside{position:sticky;top:12px;background:var(--bg-panel);border:1px solid var(-
 @keyframes talk{50%{transform:translateY(-4px)}}
 #log{flex:1;overflow:auto;white-space:pre-wrap}#log p{background:var(--bg-main);border-radius:12px;padding:10px 12px}</style>
 <a href="/profile">← Profile</a><h3 id="end"></h3><main><div><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
-<p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="lines"></div>
+<p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="ex" hidden><p id="exText"></p><p><button id="exBack">◀ Back</button> <span id="exCount"></span> <button id="exNext">Next ▶</button> <button id="exDone">Got it, continue</button></p></div><div id="lines"></div>
 </div><aside><div id="who"><img id="face" src="/public/coach-avatar.svg" alt="Coach avatar"><h3>Ask the coach</h3></div><div id="log"></div>
 <p style="display:flex;gap:6px"><input id="ask" maxlength="500" placeholder="Why was this a mistake?" style="flex:1"><button id="send">Send</button></p></aside></main>
 <script>
@@ -47,6 +47,32 @@ function draw() {
   ga.innerHTML = "";
   if (best && (!training || tried)) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); ga.innerHTML = `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
 }
+function arrow(uci, color) {
+  const [a, c] = xy(uci), [d, e] = xy(uci.slice(2));
+  ga.insertAdjacentHTML("beforeend", `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="${color}" stroke-width=".16" stroke-linecap="round" opacity=".85"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="${color}" opacity=".85"/>`);
+}
+let explaining = null;
+function step_(i) {
+  const x = explaining; x.i = Math.max(0, Math.min(x.steps.length - 1, i));
+  const s = x.steps[x.i];
+  fen = s.fen; best = null; draw(); s.arrows.forEach(([u, c]) => arrow(u, c));
+  exText.textContent = s.text; exCount.textContent = `${x.i + 1}/${x.steps.length}`;
+}
+function explain(r) {
+  if (busy) return;
+  const saved = explaining ? explaining.saved : { fen, text: msg.textContent };
+  const walk = (line, color, label) => line.map((s, i) => ({ fen: s.fen, text: `${label} ${s.text}`, arrows: line[i + 1] ? [[line[i + 1].uci, color]] : [] }));
+  explaining = { saved, i: 0, steps: [
+    { fen: r.fen, text: `${r.why} Red is your move, green was better. Press Next to see it happen.`, arrows: [[r.played, "#d33"], [r.better, "#3a3"]] },
+    ...walk(r.bad, "#d33", "What happens:"),
+    { fen: r.fen, text: "Now the better idea. Follow the green arrows.", arrows: [[r.better, "#3a3"]] },
+    ...walk(r.good, "#3a3", "Better:") ] };
+  ex.hidden = false; msg.textContent = "Explaining your move."; step_(0);
+}
+function done() {
+  const { saved } = explaining; explaining = null; ex.hidden = true;
+  fen = saved.fen; msg.textContent = saved.text; draw();
+}
 function slide(move) {
   const s = move.slice(0, 2), t = move.slice(2, 4), p = piece(s); if (!p) return;
   if (s !== t) piece(t)?.remove();
@@ -76,19 +102,20 @@ function show() {
   }
 }
 async function coachTurn(move) {
-  if (busy) return draw();
+  if (busy || explaining) return draw();
   busy = true; const start = { fen, history_: [...history_], nextHint };
   best = null; if (move) slide(move); msg.textContent = "Thinking…";
   const r = await fetch("/api/coach/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen, move, history: history_, level: level.value }) }).catch(() => null);
   if (!r?.ok) { busy = false; draw(); return (msg.textContent = "That move is not legal, or the server failed."); }
   const d = await r.json();
-  if (move) { undo = start; history_.push(d.mySan); if (d.comment) say(d.comment); fen = d.userFen; draw(); await new Promise((ok) => setTimeout(ok, 350)); }
+  if (move) { undo = start; history_.push(d.mySan); if (d.comment) say(d.comment, false, d); fen = d.userFen; draw(); await new Promise((ok) => setTimeout(ok, 350)); }
   if (d.reply) { slide(d.reply.uci); history_.push(d.reply.san); }
   if (!move && d.comment) say(d.comment);
   fen = d.fen; nextHint = d.hint; fill.style.height = d.winWhite + "%"; draw(); busy = false;
   msg.textContent = d.over ? "Game over." : d.reply ? `Coach played ${d.reply.san}. Your move.` : "Your move.";
 }
 async function play(move) {
+  if (explaining) return draw();
   if (coaching) return fen.split(" ")[1] === me ? coachTurn(move) : draw();
   if (!training) return engine(move);
   const z = list[n]; if (!z || tried || !top3.length) return;
@@ -123,13 +150,18 @@ onpointerup = (e) => {
   if (from && from !== s) { const move = from + s; from = null; draw(); return play(move); }
   from = from ? null : s; draw();
 };
-retry.onclick = () => { if (!coaching) return show(); if (busy || !undo) return; ({ fen, history_, nextHint } = undo); undo = null; best = null; draw(); msg.textContent = "Taken back. Find a better move."; };
-hint.onclick = () => { if (coaching) { best = nextHint; return draw(); } const z = list[n]; if (!training || !z) return; best = z.best; tried = true; draw(); msg.textContent = `Best: ${z.why} ${z.was}`; };
+retry.onclick = () => { if (explaining) done(); if (!coaching) return show(); if (busy || !undo) return; ({ fen, history_, nextHint } = undo); undo = null; best = null; draw(); msg.textContent = "Taken back. Find a better move."; };
+hint.onclick = () => { if (explaining) return; if (coaching) { best = nextHint; return draw(); } const z = list[n]; if (!training || !z) return; best = z.best; tried = true; draw(); msg.textContent = `Best: ${z.why} ${z.was}`; };
 const step = (d) => { if (coaching) return; const max = training ? list.length - 1 : review ? review.moves.length : 0; n = Math.max(0, Math.min(max, n + d)); show(); };
 prev.onclick = () => step(-1); next.onclick = () => step(1);
 onkeydown = (e) => e.target.tagName !== "INPUT" && e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1);
 const chatLog = [];
-const say = (text, me) => { const p = log.appendChild(document.createElement("p")); p.textContent = (me ? "You: " : "Coach: ") + text; log.scrollTop = log.scrollHeight; if (!me) { face.classList.remove("talk"); void face.offsetWidth; face.classList.add("talk"); } };
+const say = (text, me, d) => { const p = log.appendChild(document.createElement("p")); p.textContent = (me ? "You: " : "Coach: ") + text;
+  if (d?.review) {
+    const [head, ...rest] = p.textContent.split(d.verdict), why = document.createElement("button");
+    why.textContent = `${d.verdict} · why?`; why.onclick = () => explain(d.review);
+    p.replaceChildren(head, why, rest.join(d.verdict));
+  } log.scrollTop = log.scrollHeight; if (!me) { face.classList.remove("talk"); void face.offsetWidth; face.classList.add("talk"); } };
 async function send_() {
   const question = ask.value.trim(); if (!question || send.disabled) return;
   ask.value = ""; send.disabled = true; say(question, true);
@@ -140,6 +172,7 @@ async function send_() {
   } catch { say("Could not reach the server."); }
   send.disabled = false;
 }
+exBack.onclick = () => step_(explaining.i - 1); exNext.onclick = () => step_(explaining.i + 1); exDone.onclick = done;
 send.onclick = send_; ask.onkeydown = (e) => e.key === "Enter" && send_();
 (async () => {
   if (coaching) {

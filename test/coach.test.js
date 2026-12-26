@@ -7,5 +7,7 @@ test("coach flags a blunder and replies", { timeout: 60000 }, async () => {
     assert.strictEqual(t.verdict, "Blunder");
     assert.match(t.comment, /Qxf7#/);
     assert.ok(t.reply);
+    assert.match(t.review.why, /checkmated/);
+    assert.strictEqual(t.review.better.length >= 4, true);
     setImmediate(() => process.exit(0)); // the engine stays open for the next turn
 });

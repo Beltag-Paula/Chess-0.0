@@ -5,7 +5,18 @@
   css.textContent = `html:root,html[data-theme]{${vars("#f7f7f6", "#ffffff", "#4a4a48", "#141413", "#e3e3e0")}}
   @media(prefers-color-scheme:dark){html:root,html[data-theme]{${vars("#212121", "#2b2b2b", "#c6c6c3", "#f5f5f4", "#3d3d3b")}}}
   html body{background:var(--bg-main)!important;color:var(--text-primary)!important}
-  body,body *{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif!important;text-shadow:none!important}
+  body,body *{font-family:Inter,system-ui,sans-serif!important;text-shadow:none!important}
+  body{-webkit-font-smoothing:antialiased;padding-top:72px!important;box-sizing:border-box;font-feature-settings:"cv11","ss01"}
+  html body h1,html body h2,html body h3,html body h4,#site-nav b{font-family:Fraunces,Georgia,serif!important;font-weight:600;letter-spacing:-.015em;line-height:1.2;color:var(--text-highlight)}
+  html body h1{font-size:clamp(30px,5vw,44px)}
+  #o b,#lines b,.big{font-variant-numeric:tabular-nums}
+  body button,body .btn{font-weight:600;letter-spacing:.01em;cursor:pointer;transition:transform .15s ease,filter .15s ease!important}
+  body button:hover,body .btn:hover{transform:translateY(-1px);filter:brightness(1.12)}
+  body :focus-visible{outline:2px solid #c6613f;outline-offset:2px}
+  html body #site-nav{position:fixed;inset:0 0 auto;height:56px;z-index:40;display:flex;flex-direction:row;align-items:center;gap:22px;padding:0 24px;background:var(--bg-panel);border-bottom:1px solid var(--border-color);overflow-x:auto;white-space:nowrap}
+  #site-nav b{font-size:19px;margin-right:auto}
+  #site-nav a{text-decoration:none;font-size:14px;font-weight:500;color:var(--text-primary);padding:6px 0;border-bottom:2px solid transparent}
+  #site-nav a:hover,#site-nav a[aria-current]{color:var(--text-highlight);border-color:#c6613f}
   body a{color:var(--text-highlight)} body button,body select,body input{background:var(--bg-panel)!important;color:var(--text-highlight)!important;border:1px solid var(--border-color)!important;border-radius:8px;box-shadow:none!important;padding:8px 12px}
   *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   html body,html body div{transition-property:opacity,transform!important;box-shadow:none}
@@ -16,7 +27,13 @@
   let saved = "Green"; try { saved = localStorage.getItem("board-theme") || saved; } catch {}
   apply(saved);
   const init = () => {
-    document.head.append(css);
+    const font = document.createElement("link"); font.rel = "stylesheet";
+    font.href = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap";
+    document.head.append(font, css);
+    const nav = document.createElement("nav"); nav.id = "site-nav";
+    nav.innerHTML = "<b>♞ Chess</b>" + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/analysis", "Analysis"], ["/account", "Account"]]
+      .map(([u, t]) => `<a href="${u}" ${location.pathname === u ? 'aria-current="page"' : ""}>${t}</a>`).join("");
+    document.body.prepend(nav);
     const s = document.createElement("select"); s.id = "board-pick"; s.setAttribute("aria-label", "Board colour");
     s.innerHTML = Object.keys(boards).map((n) => `<option ${n === saved ? "selected" : ""}>${n}</option>`).join("");
     s.onchange = () => { apply(s.value); try { localStorage.setItem("board-theme", s.value); } catch {} };
