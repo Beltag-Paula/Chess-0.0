@@ -20,6 +20,8 @@ app.set("views", path.join(__dirname, "views"));
 app.use(express.json());
 const auth = require("./lib/auth");
 app.use("/api/auth", auth.router);
+const guest = require("./lib/guest");
+app.use(["/coach", "/profile", "/analysis", "/api/coach", "/api/insight", "/api/lab", "/api/profile"], guest.gate);
 app.get("/account", (req, res) => res.sendFile(path.join(__dirname, "public", "account.html")));
 app.use("/public", express.static(path.join(__dirname, "public")));
 
@@ -501,6 +503,9 @@ handlers.reviewGame = async (ws, ctx, data) => {
 
     ctx.reviewing = true;
     try {
+        if (!ws.userId && !guest.allowReview(ws.ip, String(data && data.gameId))) {
+            throw new ReviewError("Guests get 3 free reviews. Sign up (Account) to keep analysing.");
+        }
         const review = await getReview(data && data.gameId, (progress) => send(ws, "reviewProgress", progress));
         send(ws, "reviewResult", review);
     } catch (err) {
@@ -520,6 +525,7 @@ handlers.reviewGame = async (ws, ctx, data) => {
 // =====================
 wss.on("connection", (ws, req) => {
     ws.userId = auth.userFrom(req);
+    ws.ip = guest.ip(req);
     ws.coach = /(?:^|; )coach=kasparov/.test(req.headers.cookie || "") ? "kasparov" : null;
     ws.isAlive = true;
     ws.on("pong", () => (ws.isAlive = true));
@@ -611,7 +617,7 @@ app.get("/api/coach", (req, res) => res.json(require("./lib/kasparov").summary()
 app.post("/api/insight", (req, res) => {
     try { res.json(require("./lib/insight")(String(req.body.fen))); } catch { res.status(400).json({}); }
 });
-app.get("/analysis", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
+app.get("/analysis", (req, res) => !("puzzle" in req.query || req.query.game) ? res.redirect("/coach") : res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
 app.get("/api/lab", require("./lib/lab"));
 
 app.get("/review/:id", (req, res) => {

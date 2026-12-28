@@ -176,10 +176,10 @@ exBack.onclick = () => step_(explaining.i - 1); exNext.onclick = () => step_(exp
 (async () => {
   if (!coaching && !training) { document.querySelector("aside").hidden = true; document.querySelector("main").style.display = "block"; }
   if (coaching) {
-    document.title = "You vs Kasparov bot";
-    w.insertAdjacentHTML("beforebegin", `<h2>You vs Kasparov bot</h2><p>New game: <a href="/coach?color=white"><button>♔ Play White</button></a> <a href="/coach?color=black"><button>♚ Play Black</button></a> · you are ${me === "w" ? "White" : "Black"}</p><p><small>A computer opponent modelled on his games, not Garry Kasparov himself.</small></p>`);
+    document.title = "You vs Coach";
+    w.insertAdjacentHTML("beforebegin", `<h2>You vs Coach</h2><p>New game: <a href="/coach?color=white"><button>♔ Play White</button></a> <a href="/coach?color=black"><button>♚ Play Black</button></a> · you are ${me === "w" ? "White" : "Black"}</p>`);
     prev.hidden = next.hidden = true; retry.textContent = "Take back"; hint.textContent = "Hint";
-    retry.insertAdjacentHTML("afterend", ` <select id="level"><option value="full">Kasparov bot (full)</option><option value="club">Club</option><option value="beginner">Beginner</option></select>`);
+    retry.insertAdjacentHTML("afterend", ` <select id="level"><option value="full">Master</option><option value="club">Club</option><option value="beginner">Beginner</option></select>`);
     say("Play your move. I will tell you what was good, what was not, and why. Click a verdict to see why on the board.");
     draw();
     if (me === "b") return coachTurn();

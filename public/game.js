@@ -1,25 +1,29 @@
 (() => {
   const store = () => { try { return JSON.parse(localStorage.getItem("game")) || {}; } catch { return {}; } };
   const save = (g) => { try { localStorage.setItem("game", JSON.stringify(g)); } catch {} };
-  const hud = () => { const { xp = 0, streak = 0, best = 0 } = store();
-    return `<div class="hud"><b>Level ${Math.floor(xp / 100) + 1}</b><div class="xp"><i style="width:${xp % 100}%"></i></div><span>${xp} XP · 🔥 ${streak} · best ${best}</span></div>`; };
+  const hud = () => "";
   const css = document.createElement("style");
   css.textContent = `.hud{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;margin:12px 0}.xp{width:180px;height:10px;border-radius:9px;background:var(--border-color);overflow:hidden}.xp i{display:block;height:100%;background:#c6613f;transition:width .5s}
   #cct{display:flex;gap:8px;flex-wrap:wrap}#cct button.on{background:#c6613f!important;color:#fff!important}#cct p{flex-basis:100%;margin:4px 0}
   .menu-grid .menu-card{transition:transform .25s ease!important;text-align:center}.menu-card:hover{transform:translateY(-8px) scale(1.02);border-color:#c6613f!important}
-  .hero{width:96px;height:96px;margin:0 auto;display:block;animation:bob 3s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-8px)}}`;
+  .hero{width:144px;height:144px;margin:0 auto;display:block;image-rendering:pixelated}`;
   document.head.append(css);
 
   if (location.pathname === "/") {
     document.getElementById("board-pick")?.remove();
     const grid = document.querySelector(".menu-grid");
-    for (const [title, text, url, label] of [["Coach", "Learn move by move with arrows and XP.", "/coach", "Start lesson"], ["Puzzles", "Fix the mistakes from your own games.", "/analysis?puzzle", "Train"]])
+    for (const [title, text, url, label] of [["Coach", "Learn move by move with proper arrows.", "/coach", "Start lesson"], ["Puzzles", "Fix the mistakes from your own games.", "/analysis?puzzle", "Train"]])
       grid.insertAdjacentHTML("beforeend", `<section class="menu-card"><h2>${title}</h2><p>${text}</p><div class="menu-actions"><a class="btn" href="${url}">${label}</a></div></section>`);
     [...grid.children].forEach((card, i) => card.insertAdjacentHTML("afterbegin", `<img class="hero" alt="" src="/public/${["robot", "human", "book", "board"][i]}.svg">`));
-    grid.insertAdjacentHTML("beforebegin", hud());
+    fetch("/api/auth/me").then((r) => r.json()).then(({ user }) => {
+      if (user) return;
+      try { localStorage.removeItem("pixel-chess-player-name"); } catch {}
+      grid.insertAdjacentHTML("beforebegin", '<p style="text-align:center">Playing as a guest: humans, bots and 3 free reviews. <a href="/account">Sign up</a> for the coach, puzzles and your profile report.</p>');
+    });
   }
-  if (location.search.includes("puzzle")) { const s = document.createElement("script"); s.src = "/public/puzzle.js"; document.body.append(s); }
-  if (location.pathname !== "/coach") return;
+  if (location.search.includes("puzzle")) { const l = document.createElement("script"); l.src = "/public/lessons.js"; document.body.append(l); const s = document.createElement("script"); s.src = "/public/puzzle.js"; document.body.append(s); }
+  if (location.pathname === "/coach") { const s = document.createElement("script"); s.src = "/public/lessons.js"; document.body.append(s); }
+  if (location.pathname !== "/coach" || location.search.includes("lessons")) return;
 
   const panel = document.createElement("div"); panel.id = "cct";
   msg.after(panel);

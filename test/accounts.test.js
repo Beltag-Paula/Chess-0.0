@@ -26,13 +26,16 @@ test("account, analysis, profile and analysis board", { timeout: 120000 }, async
     assert.equal(review.moves[5].class, "blunder");
     assert.match(review.moves[5].explain, /Qxf7#/);
 
-    assert.equal((await fetch(`${url}/api/profile/${id}`)).status, 403);
+    assert.equal((await fetch(`${url}/api/profile/${id}`)).status, 401);
+    const { allowReview } = require("../lib/guest");
+    assert.deepEqual(["a", "b", "c", "a", "d"].map((g) => allowReview("1.2.3.4", g)), [true, true, true, true, false]);
     const profile = await (await fetch(`${url}/api/profile/me`, { headers: { cookie } })).json();
     assert.equal(profile.games, 1);
     assert.ok(profile.puzzles.length >= 1);
 
-    const lab = await (await fetch(`${url}/api/lab?` + new URLSearchParams({ fen: review.positions[6].fen }))).json();
+    const lab = await (await fetch(`${url}/api/lab?` + new URLSearchParams({ fen: review.positions[6].fen }), { headers: { cookie } })).json();
     assert.equal(lab.lines[0].uci, "h5f7");
     for (const p of ["/profile", "/analysis", "/account", "/public/identity.js", "/public/imgPieces/whiteKing.svg"])
-        assert.equal((await fetch(url + p)).status, 200, p);
+        assert.equal((await fetch(url + p, { headers: { cookie } })).status, 200, p);
+    assert.equal((await fetch(url + "/coach", { redirect: "manual" })).status, 302);
 });

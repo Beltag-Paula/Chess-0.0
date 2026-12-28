@@ -3,6 +3,7 @@
   for (let i = 0; i < 40 && !list.length; i++) await new Promise((ok) => setTimeout(ok, 250));
   if (!list.length) return;
   const all = list;
+  const lesson = new URLSearchParams(location.search).get("lesson"), results = {};
   document.querySelector("#who h3").textContent = "Coach";
   log.insertAdjacentHTML("beforebegin", `<h2 id="rating"></h2><p><button id="mine">Show what I played</button></p>`);
   document.querySelector("main").insertAdjacentHTML("afterend", `<div id="dash"></div>`);
@@ -45,6 +46,16 @@
     const ok = msg.textContent.startsWith("Correct");
     if (first) try { localStorage.setItem("puzzleElo", Math.max(100, read("puzzleElo", 400) + (ok ? 25 : -15))); } catch {}
     dash();
+    if (lesson && !(z.key in results)) {
+      results[z.key] = ok;
+      const got = Object.values(results);
+      if (got.length === list.length) {
+        const pct = Math.round(100 * got.filter(Boolean).length / got.length), h = read("lessonHistory", {}), before = h[lesson]?.at(-1);
+        h[lesson] = [...(h[lesson] || []), pct];
+        try { localStorage.setItem("lessonHistory", JSON.stringify(h)); } catch {}
+        say(`Lesson complete: ${pct}%${before === undefined ? "" : ` (last time ${before}%)`}. See your other lessons in Coach.`);
+      }
+    }
     say(ok ? `Correct! ${z.why}` : "Not the best. Let me show you why.");
     if (ok) return;
     const r = await fetch("/api/coach/turn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fen: z.fen, move, history: [], level: "club" }) });
@@ -52,4 +63,11 @@
     if (d && d.review && list[n] === z) { say(d.comment.split("\n\n")[0].replace(" Take it back and try it.", "")); explain(d.review); }
   };
   log.innerHTML = ""; dash(); say("Find the best move. If you miss it, I will show you why.");
+  if (lesson) {
+    // five of your own positions for this mistake, unsolved ones first
+    const done = read("puzzles", {});
+    list = all.filter((z) => z.cause === lesson).sort((a, b) => !!done[a.key] - !!done[b.key]).slice(0, 5);
+    n = 0; show();
+    say(`Lesson: ${lesson}. ${window.LESSONS?.[lesson]?.[1] || ""} These ${list.length} positions come from your own games.`);
+  }
 })();

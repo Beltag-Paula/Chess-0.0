@@ -22,7 +22,36 @@
   html body,html body div{transition-property:opacity,transform!important;box-shadow:none}
   html body a.btn[href$="/white"],html body .menu-card a.btn[href="/coach"],html body .menu-card a.btn[href="/analysis?puzzle"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
   img[data-piece]{transition:none!important;will-change:top,left}
-  #theme-toggle{display:none!important} #board-pick{position:fixed;right:12px;bottom:12px;left:auto;width:auto!important;z-index:50}`;
+  img[src$=".svg"]{image-rendering:pixelated}
+  .menu-card .hero{filter:drop-shadow(0 6px 8px #0006)}
+  #board,#b{touch-action:none}
+  html body #site-nav{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  @media(max-width:1100px){body button,body .btn,body select{min-height:44px}}
+  @media(max-width:640px){
+    html,body{overflow-x:hidden}
+    html body{padding-top:104px!important;padding-left:0;padding-right:0}
+    html body #site-nav{height:96px;flex-wrap:wrap;gap:0;justify-content:space-between;align-content:center;overflow:visible;padding:4px 10px}
+    #site-nav b{flex-basis:100%;text-align:center;margin:0}
+    html body #site-nav a{font-size:14px;padding:10px 4px}
+    html body h1{font-size:28px;text-align:center}
+    .menu-grid{grid-template-columns:1fr!important;width:100%;padding:0 12px;box-sizing:border-box}
+    .menu-card .hero{width:112px;height:112px}
+    body>main,body>#o,body>#dash,body>p,body>h1,body>h2,body>input{box-sizing:border-box;max-width:calc(100% - 20px);margin-left:auto;margin-right:auto}
+    main{gap:12px!important}#w{max-width:100%!important;gap:4px!important}#bar{width:8px!important}
+    #o{grid-template-columns:1fr!important}section{padding:12px!important}
+    aside{height:auto!important;max-height:60vh;position:static!important}
+    #cct button{flex:1 1 30%}
+    body input,body select{font-size:16px!important}
+    svg text{font-size:14px}
+    #site-foot{font-size:10px;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+    #board-pick{bottom:40px!important;right:8px;opacity:.9;font-size:13px!important}
+    html body{padding-bottom:100px!important}
+  }
+  #theme-toggle{display:none!important} #site-foot{position:fixed;inset:auto 0 0;z-index:40;text-align:center;padding:8px;font-size:12px;background:var(--bg-panel);border-top:1px solid var(--border-color)}
+  html body{padding-bottom:44px!important}
+  .menu-name{display:none!important}
+  html body .menu-header{justify-content:center!important;width:100%;text-align:center}
+  #board-pick{position:fixed;right:12px;bottom:44px;left:auto;width:auto!important;z-index:50}`;
   const apply = (name) => { const [l, d] = boards[name] || boards.Green; for (const [k, v] of [["--white-square", l], ["--black-square", d]]) document.documentElement.style.setProperty(k, v, "important"); };
   let saved = "Green"; try { saved = localStorage.getItem("board-theme") || saved; } catch {}
   apply(saved);
@@ -31,9 +60,12 @@
     font.href = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap";
     document.head.append(font, css);
     const nav = document.createElement("nav"); nav.id = "site-nav";
-    nav.innerHTML = '<b><a href="/"><img src="/public/board.svg" width="22" height="22" alt=""> Chess</a></b>' + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/analysis", "Analysis"], ["/account", "Account"]]
+    nav.innerHTML = '<b><a href="/"><img src="/public/board.svg" width="22" height="22" alt=""> Chess</a></b>' + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/account", "Account"]]
       .map(([u, t]) => `<a href="${u}" ${location.pathname === u ? 'aria-current="page"' : ""}>${t}</a>`).join("");
     document.body.prepend(nav);
+    const foot = document.createElement("footer"); foot.id = "site-foot";
+    foot.textContent = `Built with Vanilla JS & Strong Coffee © ${new Date().getFullYear()} PumaBytes (alias Paula)`;
+    document.body.append(foot);
     const extra = document.createElement("script"); extra.src = "/public/game.js"; document.body.append(extra);
     const s = document.createElement("select"); s.id = "board-pick"; s.setAttribute("aria-label", "Board colour");
     s.innerHTML = Object.keys(boards).map((n) => `<option ${n === saved ? "selected" : ""}>${n}</option>`).join("");
