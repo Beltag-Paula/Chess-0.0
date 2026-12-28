@@ -4,11 +4,11 @@ aside{position:sticky;top:12px;background:var(--bg-panel);border:1px solid var(-
 @media(max-width:860px){main{grid-template-columns:1fr}aside{position:static;height:420px}}
 #who{display:flex;gap:12px;align-items:center}#face{width:72px;height:72px;border-radius:12px;image-rendering:pixelated}#face.talk{animation:talk .25s steps(2) 4}
 @keyframes talk{50%{transform:translateY(-4px)}}
-#log{flex:1;overflow:auto;white-space:pre-wrap}#log p{background:var(--bg-main);border-radius:12px;padding:10px 12px}</style>
-<a href="/profile">← Profile</a><h3 id="end"></h3><main><div><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
-<p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="ex" hidden><p id="exText"></p><p><button id="exBack">◀ Back</button> <span id="exCount"></span> <button id="exNext">Next ▶</button> <button id="exDone">Got it, continue</button></p></div><div id="lines"></div>
-</div><aside><div id="who"><img id="face" src="/public/coach-avatar.svg" alt="Coach avatar"><h3>Ask the coach</h3></div><div id="log"></div>
-<p style="display:flex;gap:6px"><input id="ask" maxlength="500" placeholder="Why was this a mistake?" style="flex:1"><button id="send">Send</button></p></aside></main>
+#log{flex:1;overflow:auto;white-space:pre-wrap}#log p{background:var(--bg-main);border-radius:12px;padding:10px 12px}#w{max-width:max(320px,calc(100vh - 220px))}#phases button.on{background:#c6613f!important;color:#fff!important}</style>
+<h3 id="end"></h3><main><div><div id="w"><div id="bar"><div id="fill"></div></div><svg id="b" viewBox="0 0 8 8"></svg></div>
+<p><button id="prev">◀</button> <button id="next">▶</button> <button id="retry">Retry</button> <button id="hint">Show best</button></p><p id="msg"></p><div id="ex" hidden><p id="phases"></p><p id="exText"></p><p><button id="exBack">◀ Back</button> <span id="exCount"></span> <button id="exNext">Next ▶</button> <button id="exDone">Got it, continue</button></p></div><div id="lines"></div>
+</div><aside><div id="who"><img id="face" src="/public/coach-avatar.svg" alt="Coach avatar"><h3>Coach</h3></div><div id="log"></div>
+</aside></main>
 <script>
 const q = new URLSearchParams(location.search), training = q.has("puzzle"), coaching = location.pathname === "/coach", me = q.get("color") === "black" ? "b" : "w";
 let history_ = [], undo = null, nextHint = null, busy = false;
@@ -45,29 +45,38 @@ function draw() {
   }
   free.forEach((p) => p.remove());
   ga.innerHTML = "";
-  if (best && (!training || tried)) { const [a, c] = xy(best), [d, e] = xy(best.slice(2)); ga.innerHTML = `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="#f80b" stroke-width=".16" stroke-linecap="round"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="#f80b"/>`; }
+  if (best && (!training || tried)) arrow(best, "#f08c00");
 }
+// arrow with a triangle head on the landing square; knights bend in an L
 function arrow(uci, color) {
-  const [a, c] = xy(uci), [d, e] = xy(uci.slice(2));
-  ga.insertAdjacentHTML("beforeend", `<path d="M${a+.5} ${c+.5}L${d+.5} ${e+.5}" stroke="${color}" stroke-width=".16" stroke-linecap="round" opacity=".85"/><circle cx="${d+.5}" cy="${e+.5}" r=".2" fill="${color}" opacity=".85"/>`);
+  const [a, c] = xy(uci).map((v) => v + .5), [d, e] = xy(uci.slice(2)).map((v) => v + .5);
+  const dx = Math.abs(d - a), dy = Math.abs(e - c);
+  const bend = dx * dy === 2 ? (dx === 2 ? [d, c] : [a, e]) : null;
+  const [p, q] = bend || [a, c], len = Math.hypot(d - p, e - q), ux = (d - p) / len, uy = (e - q) / len;
+  const bx = d - ux * .42, by = e - uy * .42;
+  ga.insertAdjacentHTML("beforeend", `<g fill="${color}" opacity=".85"><path d="M${a} ${c}${bend ? `L${p} ${q}` : ""}L${bx} ${by}" fill="none" stroke="${color}" stroke-width=".18" stroke-linejoin="round"/><path d="M${d} ${e}L${bx - uy * .27} ${by + ux * .27}L${bx + uy * .27} ${by - ux * .27}Z"/></g>`);
 }
 let explaining = null;
+const PHASES = ["1 · Why it is bad", "2 · What happens next", "3 · Do this instead"];
 function step_(i) {
   const x = explaining; x.i = Math.max(0, Math.min(x.steps.length - 1, i));
   const s = x.steps[x.i];
   fen = s.fen; best = null; draw(); s.arrows.forEach(([u, c]) => arrow(u, c));
   exText.textContent = s.text; exCount.textContent = `${x.i + 1}/${x.steps.length}`;
+  [...phases.children].forEach((b, k) => b.classList.toggle("on", k === s.phase));
 }
 function explain(r) {
   if (busy) return;
   const saved = explaining ? explaining.saved : { fen, text: msg.textContent };
-  const walk = (line, color, label) => line.map((s, i) => ({ fen: s.fen, text: `${label} ${s.text}`, arrows: line[i + 1] ? [[line[i + 1].uci, color]] : [] }));
+  const walk = (line, color, phase) => line.map((s) => ({ phase, fen: s.fen, text: s.text, arrows: [[s.uci, color]] }));
   explaining = { saved, i: 0, steps: [
-    { fen: r.fen, text: `${r.why} Red is your move, green was better. Press Next to see it happen.`, arrows: [[r.played, "#d33"], [r.better, "#3a3"]] },
-    ...walk(r.bad, "#d33", "What happens:"),
-    { fen: r.fen, text: "Now the better idea. Follow the green arrows.", arrows: [[r.better, "#3a3"]] },
-    ...walk(r.good, "#3a3", "Better:") ] };
-  ex.hidden = false; msg.textContent = "Explaining your move."; step_(0);
+    { phase: 0, fen: r.fen, text: `${r.why} Red is the bad move, green is better.`, arrows: [[r.played, "#e03131"], [r.better, "#2f9e44"]] },
+    ...walk(r.bad.slice(0, 2), "#e03131", 0), ...walk(r.bad.slice(2), "#f08c00", 1),
+    { phase: 2, fen: r.fen, text: "Go back. This is the move to find.", arrows: [[r.better, "#2f9e44"]] },
+    ...walk(r.good, "#2f9e44", 2) ] };
+  phases.innerHTML = PHASES.map((t) => `<button>${t}</button>`).join("");
+  [...phases.children].forEach((b, k) => (b.onclick = () => step_(explaining.steps.findIndex((s) => s.phase === k))));
+  ex.hidden = false; msg.textContent = "Explaining the move."; step_(0);
 }
 function done() {
   const { saved } = explaining; explaining = null; ex.hidden = true;
@@ -113,6 +122,7 @@ async function coachTurn(move) {
   if (!move && d.comment) say(d.comment);
   fen = d.fen; nextHint = d.hint; fill.style.height = d.winWhite + "%"; draw(); busy = false;
   msg.textContent = d.over ? "Game over." : d.reply ? `Coach played ${d.reply.san}. Your move.` : "Your move.";
+  window.onTurn?.(d, move);
 }
 async function play(move) {
   if (explaining) return draw();
@@ -155,32 +165,22 @@ hint.onclick = () => { if (explaining) return; if (coaching) { best = nextHint; 
 const step = (d) => { if (coaching) return; const max = training ? list.length - 1 : review ? review.moves.length : 0; n = Math.max(0, Math.min(max, n + d)); show(); };
 prev.onclick = () => step(-1); next.onclick = () => step(1);
 onkeydown = (e) => e.target.tagName !== "INPUT" && e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" && step(1);
-const chatLog = [];
 const say = (text, me, d) => { const p = log.appendChild(document.createElement("p")); p.textContent = (me ? "You: " : "Coach: ") + text;
   if (d?.review) {
     const [head, ...rest] = p.textContent.split(d.verdict), why = document.createElement("button");
     why.textContent = `${d.verdict} · why?`; why.onclick = () => explain(d.review);
     p.replaceChildren(head, why, rest.join(d.verdict));
   } log.scrollTop = log.scrollHeight; if (!me) { face.classList.remove("talk"); void face.offsetWidth; face.classList.add("talk"); } };
-async function send_() {
-  const question = ask.value.trim(); if (!question || send.disabled) return;
-  ask.value = ""; send.disabled = true; say(question, true);
-  try {
-    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, fen, note: msg.textContent, lines: lines.innerText, puzzle: training && !tried, history: chatLog, moves: coaching ? history_ : review && fen === review.positions[n].fen ? review.moves.slice(0, n).map((m) => m.san) : null }) });
-    const d = await r.json(); say(d.reply || d.error);
-    if (d.reply) chatLog.push({ me: true, text: question }, { text: d.reply });
-  } catch { say("Could not reach the server."); }
-  send.disabled = false;
-}
 exBack.onclick = () => step_(explaining.i - 1); exNext.onclick = () => step_(explaining.i + 1); exDone.onclick = done;
-send.onclick = send_; ask.onkeydown = (e) => e.key === "Enter" && send_();
+
 (async () => {
+  if (!coaching && !training) { document.querySelector("aside").hidden = true; document.querySelector("main").style.display = "block"; }
   if (coaching) {
     document.title = "You vs Kasparov bot";
     w.insertAdjacentHTML("beforebegin", `<h2>You vs Kasparov bot</h2><p>New game: <a href="/coach?color=white"><button>♔ Play White</button></a> <a href="/coach?color=black"><button>♚ Play Black</button></a> · you are ${me === "w" ? "White" : "Black"}</p><p><small>A computer opponent modelled on his games, not Garry Kasparov himself.</small></p>`);
     prev.hidden = next.hidden = true; retry.textContent = "Take back"; hint.textContent = "Hint";
     retry.insertAdjacentHTML("afterend", ` <select id="level"><option value="full">Kasparov bot (full)</option><option value="club">Club</option><option value="beginner">Beginner</option></select>`);
-    say("Play your move. I will tell you what was good, what was not, and why. Ask me anything below.");
+    say("Play your move. I will tell you what was good, what was not, and why. Click a verdict to see why on the board.");
     draw();
     if (me === "b") return coachTurn();
     nextHint = "e2e4"; return (msg.textContent = "Your move.");

@@ -14,15 +14,15 @@
   body button:hover,body .btn:hover{transform:translateY(-1px);filter:brightness(1.12)}
   body :focus-visible{outline:2px solid #c6613f;outline-offset:2px}
   html body #site-nav{position:fixed;inset:0 0 auto;height:56px;z-index:40;display:flex;flex-direction:row;align-items:center;gap:22px;padding:0 24px;background:var(--bg-panel);border-bottom:1px solid var(--border-color);overflow-x:auto;white-space:nowrap}
-  #site-nav b{font-size:19px;margin-right:auto}
+  #site-nav b{font-size:19px;margin-right:auto}html body #site-nav b a{font-size:19px;font-family:Fraunces,Georgia,serif!important;border:0;color:var(--text-highlight)}
   #site-nav a{text-decoration:none;font-size:14px;font-weight:500;color:var(--text-primary);padding:6px 0;border-bottom:2px solid transparent}
   #site-nav a:hover,#site-nav a[aria-current]{color:var(--text-highlight);border-color:#c6613f}
   body a{color:var(--text-highlight)} body button,body select,body input{background:var(--bg-panel)!important;color:var(--text-highlight)!important;border:1px solid var(--border-color)!important;border-radius:8px;box-shadow:none!important;padding:8px 12px}
   *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   html body,html body div{transition-property:opacity,transform!important;box-shadow:none}
-  html body a.btn[href$="/white"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
+  html body a.btn[href$="/white"],html body .menu-card a.btn[href="/coach"],html body .menu-card a.btn[href="/analysis?puzzle"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
   img[data-piece]{transition:none!important;will-change:top,left}
-  #theme-toggle{display:none!important} #board-pick{position:fixed;right:12px;bottom:12px;z-index:50}`;
+  #theme-toggle{display:none!important} #board-pick{position:fixed;right:12px;bottom:12px;left:auto;width:auto!important;z-index:50}`;
   const apply = (name) => { const [l, d] = boards[name] || boards.Green; for (const [k, v] of [["--white-square", l], ["--black-square", d]]) document.documentElement.style.setProperty(k, v, "important"); };
   let saved = "Green"; try { saved = localStorage.getItem("board-theme") || saved; } catch {}
   apply(saved);
@@ -31,9 +31,10 @@
     font.href = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap";
     document.head.append(font, css);
     const nav = document.createElement("nav"); nav.id = "site-nav";
-    nav.innerHTML = "<b>♞ Chess</b>" + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/analysis", "Analysis"], ["/account", "Account"]]
+    nav.innerHTML = '<b><a href="/"><img src="/public/board.svg" width="22" height="22" alt=""> Chess</a></b>' + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/analysis", "Analysis"], ["/account", "Account"]]
       .map(([u, t]) => `<a href="${u}" ${location.pathname === u ? 'aria-current="page"' : ""}>${t}</a>`).join("");
     document.body.prepend(nav);
+    const extra = document.createElement("script"); extra.src = "/public/game.js"; document.body.append(extra);
     const s = document.createElement("select"); s.id = "board-pick"; s.setAttribute("aria-label", "Board colour");
     s.innerHTML = Object.keys(boards).map((n) => `<option ${n === saved ? "selected" : ""}>${n}</option>`).join("");
     s.onchange = () => { apply(s.value); try { localStorage.setItem("board-theme", s.value); } catch {} };

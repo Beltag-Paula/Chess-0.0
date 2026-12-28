@@ -608,12 +608,8 @@ app.post("/api/coach/turn", async (req, res) => {
     }
 });
 app.get("/api/coach", (req, res) => res.json(require("./lib/kasparov").summary()));
-app.post("/api/chat", async (req, res) => {
-    const uid = auth.userFrom(req);
-    if (!uid) return res.status(401).json({ error: "Log in at /account to chat with the coach." });
-    try {
-        res.json({ reply: await require("./lib/chat")(uid, req.body || {}) });
-    } catch (e) { res.status(502).json({ error: e.message }); }
+app.post("/api/insight", (req, res) => {
+    try { res.json(require("./lib/insight")(String(req.body.fen))); } catch { res.status(400).json({}); }
 });
 app.get("/analysis", (req, res) => res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
 app.get("/api/lab", require("./lib/lab"));
