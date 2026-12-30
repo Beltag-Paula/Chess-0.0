@@ -617,6 +617,10 @@ app.get("/api/coach", (req, res) => res.json(require("./lib/kasparov").summary()
 app.post("/api/insight", (req, res) => {
     try { res.json(require("./lib/insight")(String(req.body.fen))); } catch { res.status(400).json({}); }
 });
+const library = require("./lib/library");
+app.get("/puzzles", guest.gate, (req, res) => res.sendFile(require("path").join(__dirname, "public", "themes.html")));
+app.get("/api/library/themes", guest.gate, (req, res) => res.json(library.counts()));
+app.get("/api/library", guest.gate, (req, res) => res.json({ puzzles: library.pick(String(req.query.theme), Number(req.query.rating) || 800) }));
 app.get("/analysis", (req, res) => !("puzzle" in req.query || req.query.game) ? res.redirect("/coach") : res.sendFile(require("path").join(__dirname, "public", "analysis.html")));
 app.get("/api/lab", require("./lib/lab"));
 

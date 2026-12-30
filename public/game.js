@@ -12,7 +12,7 @@
   if (location.pathname === "/") {
     document.getElementById("board-pick")?.remove();
     const grid = document.querySelector(".menu-grid");
-    for (const [title, text, url, label] of [["Coach", "Learn move by move with proper arrows.", "/coach", "Start lesson"], ["Puzzles", "Fix the mistakes from your own games.", "/analysis?puzzle", "Train"]])
+    for (const [title, text, url, label] of [["Coach", "Learn move by move with proper arrows.", "/coach", "Start lesson"], ["Puzzles", "Fix the mistakes from your own games.", "/puzzles", "Train"]])
       grid.insertAdjacentHTML("beforeend", `<section class="menu-card"><h2>${title}</h2><p>${text}</p><div class="menu-actions"><a class="btn" href="${url}">${label}</a></div></section>`);
     [...grid.children].forEach((card, i) => card.insertAdjacentHTML("afterbegin", `<img class="hero" alt="" src="/public/${["robot", "human", "book", "board"][i]}.svg">`));
     fetch("/api/auth/me").then((r) => r.json()).then(({ user }) => {

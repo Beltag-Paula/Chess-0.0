@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Puzzles</title>
+<script src="/public/theme.js"></script><style>body{max-width:960px;margin:auto;padding:16px}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.g a{display:block;text-decoration:none;padding:12px;border-radius:12px;background:var(--bg-panel);border:1px solid var(--border-color)}.g a:hover{border-color:#c6613f}small{display:block;color:var(--text-primary)}</style>
+<h1>Puzzles</h1><p>Difficulty: <select id="lv"><option value="">My puzzle rating</option><option value="800">Beginner</option><option value="1500">Advanced</option><option value="2100">Master</option></select></p><div id="o">Loading…</div>
+<script>
+const groups = {
+  Recommended: "mix:Healthy mix:A bit of everything",
+  "From you": "mine:From my games:Fix your own mistakes",
+  Phases: "opening:Opening:Early tactics|middlegame:Middlegame:Busy positions|endgame:Endgame:Few pieces left|rookEndgame:Rook endgame:Rooks and pawns|pawnEndgame:Pawn endgame:Kings and pawns|queenEndgame:Queen endgame:Queens and pawns|bishopEndgame:Bishop endgame:Bishops and pawns|knightEndgame:Knight endgame:Knights and pawns",
+  Motifs: "fork:Fork:One piece hits two|pin:Pin:A piece is stuck|skewer:Skewer:Hit the big one, win the one behind|hangingPiece:Hanging piece:Take what is loose|discoveredAttack:Discovered attack:Move away and unveil|doubleCheck:Double check:Two checkers at once|sacrifice:Sacrifice:Give to get more|trappedPiece:Trapped piece:No way out|exposedKing:Exposed king:Few defenders|capturingDefender:Remove the defender:Take the guard|advancedPawn:Advanced pawn:Close to promoting|kingsideAttack:Kingside attack:Hunt a short-castled king",
+  Advanced: "deflection:Deflection:Drag a defender away|attraction:Attraction:Lure a piece to a bad square|clearance:Clearance:Free a line or square|interference:Interference:Cut the connection|intermezzo:In-between move:Threaten first|quietMove:Quiet move:Strong without check or capture|defensiveMove:Defence:Find the only way|xRayAttack:X-ray:Act through a piece|zugzwang:Zugzwang:Any move hurts",
+  Mates: "mateIn1:Mate in 1:One move|mateIn2:Mate in 2:Two moves|mateIn3:Mate in 3:Three moves|backRankMate:Back rank:Trapped behind pawns|smotheredMate:Smothered:A knight finishes|arabianMate:Arabian:Rook and knight",
+  "Special moves": "castling:Castling:King to safety|enPassant:En passant:The special pawn capture|promotion:Promotion:Make a new queen"
+};
+fetch("/api/library/themes").then((r) => r.json()).then((n) => {
+  const link = (id) => id === "mine" ? "/analysis?puzzle" : `/analysis?puzzle&theme=${id}${lv.value ? "&level=" + lv.value : ""}`;
+  const draw = () => (o.innerHTML = (n.mix ? "" : "<p><b>The puzzle library is not installed yet.</b> The site owner needs to run <code>npm run puzzles</code>.</p>") + Object.entries(groups).map(([g, list]) => `<h2>${g}</h2><div class="g">${list.split("|").map((x) => x.split(":")).filter(([id]) => id === "mine" || n[id]).map(([id, name, text]) => `<a href="${link(id)}"><b>${name}</b> ${n[id] || ""}<small>${text}</small></a>`).join("")}</div>`).join(""));
+  lv.onchange = draw; draw();
+});
+</script>

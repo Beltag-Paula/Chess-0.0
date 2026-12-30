@@ -20,7 +20,7 @@
   body a{color:var(--text-highlight)} body button,body select,body input{background:var(--bg-panel)!important;color:var(--text-highlight)!important;border:1px solid var(--border-color)!important;border-radius:8px;box-shadow:none!important;padding:8px 12px}
   *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   html body,html body div{transition-property:opacity,transform!important;box-shadow:none}
-  html body a.btn[href$="/white"],html body .menu-card a.btn[href="/coach"],html body .menu-card a.btn[href="/analysis?puzzle"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
+  html body a.btn[href$="/white"],html body .menu-card a.btn[href="/coach"],html body .menu-card a.btn[href="/puzzles"]{background:#c6613f!important;color:#fff!important;border-color:#c6613f!important}
   img[data-piece]{transition:none!important;will-change:top,left}
   img[src$=".svg"]{image-rendering:pixelated}
   .menu-card .hero{filter:drop-shadow(0 6px 8px #0006)}
@@ -60,7 +60,7 @@
     font.href = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap";
     document.head.append(font, css);
     const nav = document.createElement("nav"); nav.id = "site-nav";
-    nav.innerHTML = '<b><a href="/"><img src="/public/board.svg" width="22" height="22" alt=""> Chess</a></b>' + [["/", "Play"], ["/coach", "Coach"], ["/profile", "Profile"], ["/account", "Account"]]
+    nav.innerHTML = '<b><a href="/"><img src="/public/board.svg" width="22" height="22" alt=""> Chess</a></b>' + [["/", "Play"], ["/coach", "Coach"], ["/puzzles", "Puzzles"], ["/profile", "Profile"], ["/account", "Account"]]
       .map(([u, t]) => `<a href="${u}" ${location.pathname === u ? 'aria-current="page"' : ""}>${t}</a>`).join("");
     document.body.prepend(nav);
     const foot = document.createElement("footer"); foot.id = "site-foot";

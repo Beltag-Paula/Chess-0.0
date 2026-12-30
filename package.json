@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "start": "node server.js",
-    "seed": "node scripts_seed.js"
+    "seed": "node scripts_seed.js",
+    "puzzles": "node scripts/puzzles.js"
   },
   "repository": {
     "type": "git",

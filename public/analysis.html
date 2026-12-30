@@ -10,17 +10,19 @@ aside{position:sticky;top:12px;background:var(--bg-panel);border:1px solid var(-
 </div><aside><div id="who"><img id="face" src="/public/coach-avatar.svg" alt="Coach avatar"><h3>Coach</h3></div><div id="log"></div>
 </aside></main>
 <script>
-const q = new URLSearchParams(location.search), training = q.has("puzzle"), coaching = location.pathname === "/coach", me = q.get("color") === "black" ? "b" : "w";
+const q = new URLSearchParams(location.search), training = q.has("puzzle"), coaching = location.pathname === "/coach";
+let me = q.get("color") === "black" ? "b" : "w";
 let history_ = [], undo = null, nextHint = null, busy = false;
 let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", from, best, review, list = [], n = 0, seq = 0, top3 = [], tried = false;
 const xy = (s) => [s.charCodeAt(0) - 97, 8 - s[1]];
 const NS = "http://www.w3.org/2000/svg";
 const [gs, gp, ga] = [0, 1, 2].map(() => b.appendChild(document.createElementNS(NS, "g")));
 ga.style.pointerEvents = gp.style.pointerEvents = "none";
-const at = (p, x, y, ms = 180) => { p.style.transformBox = "view-box"; const flipped = me === "b"; p.style.transition = ms ? `transform ${ms}ms cubic-bezier(.25,.8,.25,1)` : "none"; p.style.transform = `translate(${x}px,${y}px)` + (flipped ? " translate(.5px,.5px) rotate(180deg) translate(-.5px,-.5px)" : ""); };
+const at = (p, x, y, ms = 220) => { p.style.transformBox = "view-box"; const flipped = me === "b"; p.style.transition = ms ? `transform ${ms}ms cubic-bezier(.25,.8,.25,1)` : "none"; p.style.transform = `translate(${x}px,${y}px)` + (flipped ? " translate(.5px,.5px) rotate(180deg) translate(-.5px,-.5px)" : ""); };
 const piece = (s) => gp.querySelector(`[data-p="${s}"]`);
 function draw() {
   b.style.transform = me === "b" ? "rotate(180deg)" : "";
+  bar.style.alignItems = me === "b" ? "flex-start" : "flex-end";
   let h = "";
   for (let i = 0; i < 64; i++) { const x = i % 8, r = i >> 3, sq = "abcdefgh"[x] + (8 - r); h += `<rect data-s="${sq}" x="${x}" y="${r}" width="1" height="1" style="fill:${sq === from ? "#f6f669" : (x + r) % 2 ? "var(--black-square)" : "var(--white-square)"}"/>`; }
   gs.innerHTML = h;
@@ -94,8 +96,9 @@ async function engine(move) {
   const me = ++seq, r = await fetch("/api/lab?" + new URLSearchParams({ fen, ...(move && { move }) }), { signal: ctl.signal }).catch(() => null);
   if (!r) return;
   if (me !== seq) return;
+  window.lastLab = null;
   if (!r.ok) { draw(); return (msg.textContent = "Illegal move."); }
-  const d = await r.json(); fen = d.fen; from = null; best = d.lines[0]?.uci; draw();
+  const d = await r.json(); fen = d.fen; from = null; window.lastLab = d; best = d.lines[0]?.uci; draw();
   fill.style.height = (d.lines[0]?.win ?? 50) + "%";
   if (training && !tried) { top3 = d.lines; best = null; return (lines.innerHTML = ""); }
   lines.innerHTML = d.lines.map((l) => `<p><b>${l.eval}</b> ${l.san}</p>`).join("");
@@ -104,7 +107,7 @@ function show() {
   from = best = null; tried = false; top3 = []; lines.innerHTML = "";
   if (training) {
     const z = list[n]; if (!z) return (msg.textContent = "No puzzles yet: analyse some games first.");
-    fen = z.fen; msg.textContent = `Puzzle ${n + 1}/${list.length}: ${fen.split(" ")[1] === "w" ? "White" : "Black"} to move. Find the best move.`; draw(); engine();
+    fen = z.fen; me = fen.split(" ")[1]; msg.textContent = `Puzzle ${n + 1}/${list.length}: ${fen.split(" ")[1] === "w" ? "White" : "Black"} to move. Find the best move.`; draw(); engine();
   } else {
     if (review) { fen = review.positions[n].fen; const m = review.moves[n - 1]; msg.textContent = m ? `${m.san}: ${m.class}. ${m.explain || ""}` : "Start position"; }
     draw(); engine();
@@ -185,13 +188,18 @@ exBack.onclick = () => step_(explaining.i - 1); exNext.onclick = () => step_(exp
     if (me === "b") return coachTurn();
     nextHint = "e2e4"; return (msg.textContent = "Your move.");
   }
-  if (training) list = (await (await fetch("/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id")))).json()).puzzles;
+  if (training) {
+    let rating = 400; try { rating = +localStorage.getItem("puzzleElo") || 400; } catch {}
+    const url = q.get("theme") ? "/api/library?" + new URLSearchParams({ theme: q.get("theme"), rating: q.get("level") || rating }) : "/api/profile/" + encodeURIComponent(localStorage.getItem("pixel-chess-player-id"));
+    list = (await (await fetch(url)).json()).puzzles;
+  }
   else if (q.get("game")) { const r = await fetch("/api/reviews/" + encodeURIComponent(q.get("game"))); if (r.ok) review = await r.json(); }
   show();
   if (review) {
     const g = await (await fetch("/api/game-end/" + encodeURIComponent(q.get("game")))).json();
     const mine = localStorage.getItem("pixel-chess-player-id"), color = g.black?.playerId === mine ? "black" : "white";
     const outcome = g.result === "1/2-1/2" ? "draw" : (g.result === "1-0") === (color === "white") ? "win" : "loss";
+    me = color[0]; draw();
     end.textContent = `${g.white.name} vs ${g.black.name} (${g.result}) · ${endText(g.reason, outcome)}`;
   }
 })();
